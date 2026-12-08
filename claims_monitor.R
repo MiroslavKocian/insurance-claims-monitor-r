@@ -1,258 +1,341 @@
-claim_records <- read.csv("claims_demo.csv", na.strings = c("", "NA"))
-# Load the larger synthetic claims dataset.
+# Monitor insurance claims ----
+# Read claims_demo.csv and write the monthly reports to output/.
+# Run this script from the project directory.
 
-required_input_columns <- c("claim_id", "claim_date", "line_of_business", "amount_paid_eur", "estimated_remaining_payment_eur")
-# List the columns the script needs from the CSV.
+
+# Set up report paths and console output ----
+
+input_file <- "claims_demo.csv"
+output_directory <- "output"
+monthly_summary_file <- file.path(output_directory, "monthly_claims_summary.csv")
+monthly_chart_file <- file.path(output_directory, "monthly_incurred_cost.png")
+monthly_cost_drivers_file <- file.path(output_directory, "monthly_cost_drivers.csv")
+
+print_report_section <- function(title, report_rows) {
+  cat("\n", title, "\n", strrep("-", nchar(title)), "\n", sep = "")
+  print(report_rows, row.names = FALSE)
+  cat("\n")
+}
+# Use the same heading and spacing for each console report.
+
+
+# Load and validate claims_demo.csv ----
+
+claim_records <- read.csv(
+  input_file,
+  na.strings = c("", "NA"),
+  strip.white = TRUE
+)
+
+required_input_columns <- c(
+  "claim_id",
+  "claim_date",
+  "line_of_business",
+  "amount_paid_eur",
+  "estimated_remaining_payment_eur"
+)
 
 missing_input_columns <- setdiff(required_input_columns, names(claim_records))
-# names(claims) gets the actual column names.
-# setdiff() returns the required names that are missing from the CSV.
+# Compare the required field names with the CSV header.
 
-if (length(missing_input_columns) > 0) {
-  # Enter this block if at least one required column is missing.
-
-  stop("Missing CSV columns: ", paste(missing_input_columns, collapse = ", "))
-  # Join the missing names with commas and stop with an error.
+if (length(missing_input_columns) > 0L) {
+  stop("Missing CSV columns: ", paste(missing_input_columns, collapse = ", "),
+       call. = FALSE)
 }
-# End the missing-column check.
 
-if (anyNA(claim_records[required_input_columns])) {
-  # Select the required columns and check whether any cell contains NA.
-
-  stop("Missing values in required claim columns.")
-  # Stop before calculating totals from incomplete data.
+if (nrow(claim_records) == 0L) {
+  stop("The CSV must contain at least one claim.", call. = FALSE)
 }
-# End the missing-value check.
+
+claims_have_blank_ids <- any(!nzchar(trimws(as.character(claim_records$claim_id))))
+claims_have_blank_business_lines <- any(!nzchar(trimws(claim_records$line_of_business)))
+if (anyNA(claim_records[required_input_columns]) ||
+    claims_have_blank_ids || claims_have_blank_business_lines) {
+  stop("Missing or blank values in required claim columns.", call. = FALSE)
+}
 
 first_duplicate_claim_id_row <- anyDuplicated(claim_records$claim_id)
-# Return 0 if all claim IDs are unique, or the row number of the first repeat.
+# anyDuplicated() returns 0 when every claim ID is unique.
 
-if (first_duplicate_claim_id_row > 0) {
-  # Run the next line only if a duplicate was found.
-
-  stop(paste("Duplicate claim_id in row", first_duplicate_claim_id_row))
-  # Build an error message and stop the script before it calculates totals.
+if (first_duplicate_claim_id_row > 0L) {
+  stop("Duplicate claim_id in data row ", first_duplicate_claim_id_row, ".",
+       call. = FALSE)
 }
-# End the conditional block.
 
-claim_records$total_incurred_cost_per_claim_eur <- claim_records$amount_paid_eur + claim_records$estimated_remaining_payment_eur
-# $ selects a column. R adds paid and reserved amounts row by row
-# and stores the result in a new column called total_incurred_cost_per_claim_eur.
+amount_columns <- c("amount_paid_eur", "estimated_remaining_payment_eur")
+for (amount_column in amount_columns) {
+  amount_values <- claim_records[[amount_column]]
+  if (!is.numeric(amount_values) || any(!is.finite(amount_values))) {
+    stop("Expected finite numeric amounts in ", amount_column, ".", call. = FALSE)
+  }
+}
 
-print(head(claim_records))
-# Show the first six claims.
+claim_date_text <- as.character(claim_records$claim_date)
+parsed_claim_dates <- as.Date(claim_date_text, format = "%Y-%m-%d")
+# Convert the CSV text to dates before deciding which month gets each claim.
+
+if (anyNA(parsed_claim_dates) ||
+    any(format(parsed_claim_dates, "%Y-%m-%d") != claim_date_text)) {
+  stop("Invalid claim_date. Expected a calendar date in YYYY-MM-DD format.",
+       call. = FALSE)
+}
+
+
+# Calculate and preview claim costs ----
+
+claim_records$total_incurred_cost_per_claim_eur <-
+  claim_records$amount_paid_eur + claim_records$estimated_remaining_payment_eur
+# Add the paid amount and the estimated remaining payment for each claim.
+
+print_report_section(
+  "Claim preview (up to 6 rows)",
+  head(claim_records)
+)
 
 has_estimated_payment_remaining <- claim_records$estimated_remaining_payment_eur > 0
-# Mark each claim that still has an estimated payment remaining.
+claims_with_estimated_payments_remaining <-
+  claim_records[has_estimated_payment_remaining, , drop = FALSE]
+# Keep the complete rows for claims that still have an estimated payment remaining.
 
-claims_with_estimated_payments_remaining <- claim_records[has_estimated_payment_remaining, ]
-# In [rows, columns], has_estimated_payment_remaining keeps the TRUE rows.
-# The blank after the comma keeps all columns.
+print_report_section(
+  "Claims with estimated payments remaining (up to 6 rows)",
+  head(claims_with_estimated_payments_remaining)
+)
 
-print(head(claims_with_estimated_payments_remaining))
-# Show up to six claims with an outstanding reserve.
+
+# Summarize incurred cost by business line ----
 
 incurred_cost_totals_by_business_line <- aggregate(
-  # Create a summary table and store it as incurred_cost_totals_by_business_line.
-
-  cbind(total_incurred_cost_by_business_line_eur = total_incurred_cost_per_claim_eur) ~ line_of_business,
-  # Add individual claim costs within each business line.
-
+  cbind(
+    total_incurred_cost_by_business_line_eur = total_incurred_cost_per_claim_eur
+  ) ~ line_of_business,
   data = claim_records,
-  # Use all claim records, including claims with no estimated payments remaining.
-
   FUN = sum
-  # Add up total_incurred_cost_per_claim_eur within each group.
 )
-# Close the aggregate() call.
+# Add up each business line's incurred costs across all months.
 
-print(incurred_cost_totals_by_business_line)
-# Display one row per line of business.
+print_report_section(
+  "Total incurred cost by business line (EUR)",
+  incurred_cost_totals_by_business_line
+)
 
-parsed_claim_dates <- as.Date(claim_records$claim_date, format = "%Y-%m-%d")
-# Convert text such as "2025-01-17" into an R date.
 
-if (anyNA(parsed_claim_dates)) {
-  # Check whether any claim date could not be parsed.
-
-  stop("Could not parse a claim_date. Expected YYYY-MM-DD.")
-  # Stop before producing the monthly report with missing dates.
-}
-# End the date check.
+# Write monthly_claims_summary.csv ----
 
 claim_records$claim_month <- format(parsed_claim_dates, "%Y-%m")
-# Turn each claim date into a year-month label such as "2025-01".
-
 claim_records$one_count_per_claim <- 1L
-# Give every row a count of one. Summing these ones counts the claims.
+# The claim date determines the month, and each row contributes one claim.
 
 monthly_claims_summary <- aggregate(
-  # Create one summary row per month and business line.
-
   cbind(
     monthly_business_line_claim_count = one_count_per_claim,
-    # Add one for each claim in the group.
-
     monthly_amount_paid_eur = amount_paid_eur,
-    # Add all amounts already paid in the group.
-
     monthly_estimated_remaining_payment_eur = estimated_remaining_payment_eur,
-    # Add all estimated payments remaining in the group.
-
     monthly_total_incurred_cost_eur = total_incurred_cost_per_claim_eur
-    # Add all incurred claim costs in the group.
   ) ~ claim_month + line_of_business,
-  # Group each measure by claim month and business line.
-
   data = claim_records,
-  # Take the measures and grouping columns from the full claims table.
-
   FUN = sum
-  # Sum each of the four measures within each group.
 )
-# Close aggregate() and store the result in monthly_claims_summary.
+# Produce one row for each month and business line represented in the input.
 
 monthly_claims_summary$monthly_average_incurred_cost_per_claim_eur <- round(
   monthly_claims_summary$monthly_total_incurred_cost_eur /
     monthly_claims_summary$monthly_business_line_claim_count,
-  2
+  digits = 2L
 )
-# Divide each group's total incurred cost by its claim count and round to cents.
 
-monthly_claims_summary <- monthly_claims_summary[order(monthly_claims_summary$claim_month, monthly_claims_summary$line_of_business), ]
-# Sort the rows by month, then by business line. Keep all columns.
+monthly_row_order <- order(
+  monthly_claims_summary$claim_month,
+  monthly_claims_summary$line_of_business
+)
+monthly_claims_summary <- monthly_claims_summary[monthly_row_order, , drop = FALSE]
+rownames(monthly_claims_summary) <- NULL
 
-print(head(monthly_claims_summary))
-# Show the first six monthly summary rows.
+print_report_section(
+  "Monthly claims summary (up to 6 rows)",
+  head(monthly_claims_summary)
+)
 
-dir.create("output", showWarnings = FALSE)
-# Create an output folder. Reusing an existing folder is expected.
+dir.create(output_directory, showWarnings = FALSE)
+write.csv(monthly_claims_summary, monthly_summary_file, row.names = FALSE)
 
-write.csv(monthly_claims_summary, "output/monthly_claims_summary.csv", row.names = FALSE)
-# Export the full monthly table without adding R's row numbers.
+
+# Write monthly_incurred_cost.png ----
 
 monthly_incurred_cost_eur_by_business_line <- xtabs(
   monthly_total_incurred_cost_eur ~ line_of_business + claim_month,
   data = monthly_claims_summary
 )
-# Build a grid with business lines as rows and months as columns.
-# Each cell holds the total incurred cost for that business line and month.
+# Arrange business lines as rows and months as columns for the chart and comparison.
 
-monthly_incurred_cost_thousands_eur_by_business_line <- monthly_incurred_cost_eur_by_business_line / 1000
-# Convert euros to thousands of euros to make the chart easier to read.
+write_monthly_incurred_cost_chart <- function(monthly_costs_eur, chart_file) {
+  costs_in_thousands_eur <- monthly_costs_eur / 1000
+  business_line_labels <- rownames(costs_in_thousands_eur)
 
-chart_colors_by_business_line <- c(Liability = "#763B65", Motor = "#007D83", Property = "#D49B32")
-# Assign a color to each business line.
+  demo_colors_by_business_line <- c(
+    Liability = "#763B65",
+    Motor = "#007D83",
+    Property = "#D49B32"
+  )
+  business_line_colors <- unname(demo_colors_by_business_line[business_line_labels])
+  if (anyNA(business_line_colors)) {
+    business_line_colors <- hcl.colors(length(business_line_labels), "Dark 3")
+  }
+  # Keep the demo colors when all plotted business lines have assigned colors.
 
-png("output/monthly_incurred_cost.png", width = 1200, height = 720, res = 120)
-# Send the next chart to a PNG file.
+  chart_limits <- range(0, apply(costs_in_thousands_eur, 2L, cumsum))
+  chart_limits[2L] <- chart_limits[2L] + max(diff(chart_limits) * 0.2, 1)
+  # Include the stacked bar heights and leave room for the legend.
 
-barplot(
-  # Draw one stacked bar per month.
+  png(chart_file, width = 1440, height = 840, res = 144)
+  on.exit(invisible(dev.off()))
+  # Close the PNG device when the function finishes, even if plotting fails.
 
-  monthly_incurred_cost_thousands_eur_by_business_line,
-  # Use the business-line costs as the segments in each bar.
+  par(mar = c(5, 5, 4, 1.5), las = 1)
+  month_bar_positions <- barplot(
+    costs_in_thousands_eur,
+    col = business_line_colors,
+    main = "Monthly incurred claims cost by business line",
+    xlab = "Claim month",
+    ylab = "Incurred cost (EUR thousands)",
+    ylim = chart_limits,
+    axisnames = FALSE,
+    border = NA
+  )
 
-  col = chart_colors_by_business_line[rownames(monthly_incurred_cost_thousands_eur_by_business_line)],
-  # Look up the color for each row by business-line name.
+  axis(
+    1L,
+    at = month_bar_positions,
+    labels = colnames(costs_in_thousands_eur),
+    cex.axis = 0.8,
+    gap.axis = 0.25
+  )
+  legend(
+    "top",
+    legend = business_line_labels,
+    fill = business_line_colors,
+    horiz = TRUE,
+    bty = "n",
+    cex = 0.9
+  )
+}
 
-  main = "Monthly incurred claim_records cost by business line",
-  # Set the chart title.
-
-  ylab = "Incurred cost (EUR thousands)",
-  # Label the vertical axis with the unit used in the chart.
-
-  ylim = c(0, max(colSums(monthly_incurred_cost_thousands_eur_by_business_line)) * 1.2),
-  # Leave space above the tallest monthly bar for the legend.
-
-  las = 2,
-  # Turn the month labels vertically so they fit.
-
-  border = NA
-  # Remove outlines between the colored segments.
+write_monthly_incurred_cost_chart(
+  monthly_incurred_cost_eur_by_business_line,
+  monthly_chart_file
 )
-# Finish drawing the bars.
 
-legend("top", legend = names(chart_colors_by_business_line), fill = chart_colors_by_business_line, horiz = TRUE, bty = "n")
-# Add a horizontal legend that maps colors to business lines.
 
-invisible(dev.off())
-# Close the chart file so the PNG is ready to open.
-
-month_to_month_portfolio_cost_changes_eur <- diff(colSums(monthly_incurred_cost_eur_by_business_line))
-# colSums() totals all business lines for each month.
-# diff() subtracts each month's total from the following month's total.
-
-largest_monthly_cost_change_position <- which.max(abs(month_to_month_portfolio_cost_changes_eur))
-# abs() measures the size of each change. which.max() returns its position.
-
-earlier_claim_month <- colnames(monthly_incurred_cost_eur_by_business_line)[largest_monthly_cost_change_position]
-# Read the month at the start of the selected comparison.
-
-later_claim_month <- colnames(monthly_incurred_cost_eur_by_business_line)[largest_monthly_cost_change_position + 1]
-# The month at the other end of the comparison is one position later.
+# Write monthly_cost_drivers.csv ----
 
 monthly_claim_counts_by_business_line <- xtabs(
   monthly_business_line_claim_count ~ line_of_business + claim_month,
   data = monthly_claims_summary
 )
-# Make the same business-line-by-month grid, this time with claim counts.
 
-earlier_month_claim_count_by_business_line <- monthly_claim_counts_by_business_line[, earlier_claim_month]
-# Before the comma is blank, so take all business lines for the previous month.
+calculate_monthly_cost_drivers <- function(monthly_costs_eur, monthly_claim_counts) {
+  reported_claim_months <- colnames(monthly_costs_eur)
+  calendar_month_numbers <-
+    as.integer(substr(reported_claim_months, 1L, 4L)) * 12L +
+    as.integer(substr(reported_claim_months, 6L, 7L))
 
-later_month_claim_count_by_business_line <- monthly_claim_counts_by_business_line[, later_claim_month]
-# Take the claim counts for those same business lines in the current month.
+  consecutive_month_positions <- which(diff(calendar_month_numbers) == 1L)
+  # Only compare months that are one calendar month apart, including year boundaries.
 
-earlier_month_total_incurred_cost_eur_by_business_line <- monthly_incurred_cost_eur_by_business_line[, earlier_claim_month]
-# Get each business line's total incurred cost for the previous month.
+  if (length(consecutive_month_positions) == 0L) {
+    return(data.frame(
+      line_of_business = character(),
+      earlier_claim_month = character(),
+      later_claim_month = character(),
+      earlier_month_claim_count = integer(),
+      later_month_claim_count = integer(),
+      cost_change_from_claim_count_eur = numeric(),
+      cost_change_from_average_claim_cost_eur = numeric(),
+      total_incurred_cost_change_eur = numeric()
+    ))
+  }
+  # The CSV still has its column headers when there is no consecutive month pair.
 
-later_month_total_incurred_cost_eur_by_business_line <- monthly_incurred_cost_eur_by_business_line[, later_claim_month]
-# Get each business line's total incurred cost for the current month.
+  portfolio_cost_changes_eur <- diff(colSums(monthly_costs_eur))
+  largest_change_position <- which.max(
+    abs(portfolio_cost_changes_eur[consecutive_month_positions])
+  )
+  earlier_month_position <- consecutive_month_positions[largest_change_position]
+  earlier_claim_month <- reported_claim_months[earlier_month_position]
+  later_claim_month <- reported_claim_months[earlier_month_position + 1L]
+  # Find the largest change in either direction and identify the two months.
 
-earlier_month_average_cost_per_claim_eur <- earlier_month_total_incurred_cost_eur_by_business_line / pmax(earlier_month_claim_count_by_business_line, 1)
-# Calculate cost per claim. A business line with zero claims gets a rate of zero.
+  earlier_month_claim_count <- as.integer(monthly_claim_counts[, earlier_claim_month])
+  later_month_claim_count <- as.integer(monthly_claim_counts[, later_claim_month])
+  earlier_month_incurred_cost_eur <- as.numeric(monthly_costs_eur[, earlier_claim_month])
+  later_month_incurred_cost_eur <- as.numeric(monthly_costs_eur[, later_claim_month])
 
-later_month_average_cost_per_claim_eur <- later_month_total_incurred_cost_eur_by_business_line / pmax(later_month_claim_count_by_business_line, 1)
-# Calculate the same rate for the current month.
+  earlier_average_cost_per_claim_eur <-
+    earlier_month_incurred_cost_eur / pmax(earlier_month_claim_count, 1L)
+  later_average_cost_per_claim_eur <-
+    later_month_incurred_cost_eur / pmax(later_month_claim_count, 1L)
+  # A business line with no claims contributes zero cost and has a zero average.
 
-claim_count_cost_change_by_business_line_eur <- (later_month_claim_count_by_business_line - earlier_month_claim_count_by_business_line) * earlier_month_average_cost_per_claim_eur
-# Measure the impact of the count change at the previous average cost.
+  cost_change_from_claim_count_eur <-
+    (later_month_claim_count - earlier_month_claim_count) *
+    earlier_average_cost_per_claim_eur
+  # Multiply the change in claim count by the earlier month's average cost per claim.
 
-average_claim_cost_effect_by_business_line_eur <- later_month_claim_count_by_business_line * (later_month_average_cost_per_claim_eur - earlier_month_average_cost_per_claim_eur)
-# Measure the impact of the average cost change at the current claim count.
+  cost_change_from_average_claim_cost_eur <- later_month_claim_count *
+    (later_average_cost_per_claim_eur - earlier_average_cost_per_claim_eur)
+  # Multiply the change in average cost per claim by the later month's claim count.
 
-monthly_cost_change_by_business_line <- data.frame(
-  # Create one row per business line for the selected month pair.
+  data.frame(
+    line_of_business = rownames(monthly_costs_eur),
+    earlier_claim_month = earlier_claim_month,
+    later_claim_month = later_claim_month,
+    earlier_month_claim_count = earlier_month_claim_count,
+    later_month_claim_count = later_month_claim_count,
+    cost_change_from_claim_count_eur = round(cost_change_from_claim_count_eur, 2L),
+    cost_change_from_average_claim_cost_eur = round(
+      cost_change_from_average_claim_cost_eur,
+      2L
+    ),
+    total_incurred_cost_change_eur = round(
+      later_month_incurred_cost_eur - earlier_month_incurred_cost_eur,
+      2L
+    )
+  )
+  # Keep full precision in the calculations and round only the report amounts.
+}
 
-  line_of_business = rownames(monthly_incurred_cost_eur_by_business_line),
-  # Use the business-line names from the cost grid.
-
-  earlier_claim_month = earlier_claim_month,
-  # State which month's costs are the starting point.
-
-  later_claim_month = later_claim_month,
-  # State which month's costs are compared with the starting month.
-
-  earlier_month_claim_count = as.integer(earlier_month_claim_count_by_business_line),
-  # Report the number of claims for this business line in the earlier month.
-
-  later_month_claim_count = as.integer(later_month_claim_count_by_business_line),
-  # Report the number of claims for this business line in the later month.
-
-  cost_change_from_claim_count_eur = round(claim_count_cost_change_by_business_line_eur, 2),
-  # Report how much of the cost change came from claim count.
-
-  cost_change_from_average_claim_cost_eur = round(average_claim_cost_effect_by_business_line_eur, 2),
-  # Report how much came from average cost per claim.
-
-  total_incurred_cost_change_eur = round(later_month_total_incurred_cost_eur_by_business_line - earlier_month_total_incurred_cost_eur_by_business_line, 2)
-  # Report the actual change in incurred cost for each business line.
+monthly_cost_change_by_business_line <- calculate_monthly_cost_drivers(
+  monthly_incurred_cost_eur_by_business_line,
+  monthly_claim_counts_by_business_line
 )
-# Close the table definition.
 
-print(monthly_cost_change_by_business_line)
-# Show the three business lines and their contributions in the console.
+cost_driver_title <- if (nrow(monthly_cost_change_by_business_line) > 0L) {
+  sprintf(
+    "Largest month-to-month incurred cost change: %s to %s (EUR)",
+    monthly_cost_change_by_business_line$earlier_claim_month[1L],
+    monthly_cost_change_by_business_line$later_claim_month[1L]
+  )
+} else {
+  "Monthly cost drivers (no consecutive months to compare)"
+}
+print_report_section(cost_driver_title, monthly_cost_change_by_business_line)
 
-write.csv(monthly_cost_change_by_business_line, "output/monthly_cost_drivers.csv", row.names = FALSE)
-# Save the breakdown beside the monthly summary and chart.
+write.csv(
+  monthly_cost_change_by_business_line,
+  monthly_cost_drivers_file,
+  row.names = FALSE
+)
+
+
+# Confirm the report files ----
+
+cat(
+  "\nReport files written\n",
+  "--------------------\n",
+  "Monthly claims summary: ", monthly_summary_file, "\n",
+  "Monthly incurred cost chart: ", monthly_chart_file, "\n",
+  "Monthly cost drivers: ", monthly_cost_drivers_file, "\n\n",
+  sep = ""
+)
+
+# End of claims_monitor.R
