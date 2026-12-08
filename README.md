@@ -73,8 +73,8 @@ The [cost-driver CSV](output/monthly_cost_drivers.csv) explains that difference 
 | `later_claim_month` | Later `claim_month` in the selected comparison. |
 | `earlier_month_claim_count` | `monthly_business_line_claim_count` for this business line in `earlier_claim_month`. |
 | `later_month_claim_count` | `monthly_business_line_claim_count` for this business line in `later_claim_month`. |
-| `cost_change_from_claim_count_eur` | `(later_month_claim_count - earlier_month_claim_count) * previous average incurred cost`. This values the change in claim count at the earlier month's average. |
-| `cost_change_from_average_claim_cost_eur` | `later_month_claim_count * (current average incurred cost - previous average incurred cost)`. This values the change in average cost at the later month's claim count. |
+| `cost_change_from_claim_count_eur` | Multiply `later_month_claim_count - earlier_month_claim_count` by the earlier month's average cost per claim. This shows the cost effect of having more or fewer claims. |
+| `cost_change_from_average_claim_cost_eur` | Subtract the earlier month's average cost per claim from the later month's average, then multiply by `later_month_claim_count`. This shows the cost effect of claims becoming more or less expensive on average. |
 | `total_incurred_cost_change_eur` | Later month's `monthly_total_incurred_cost_eur` minus earlier month's `monthly_total_incurred_cost_eur` for this business line. It equals the two effects added together, subject to rounding. |
 
 The monitor calculates the two averages from `monthly_total_incurred_cost_eur / monthly_business_line_claim_count` before rounding. In the demo, both months had 100 claims overall, but Property rose from 26 to 44 claims and Motor fell from 43 to 23. Across all business lines, `cost_change_from_claim_count_eur` explains **€110,760.99** of the increase, and `cost_change_from_average_claim_cost_eur` explains **€6,261.65**.
