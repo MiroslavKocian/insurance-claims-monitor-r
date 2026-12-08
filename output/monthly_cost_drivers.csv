@@ -1,4 +1,4 @@
-"line_of_business","previous_month","current_month","previous_claims","current_claims","count_effect_eur","average_cost_effect_eur","total_change_eur"
+"line_of_business","earlier_claim_month","later_claim_month","earlier_month_claim_count","later_month_claim_count","cost_change_from_claim_count_eur","cost_change_from_average_claim_cost_eur","total_incurred_cost_change_eur"
 "Liability","2025-01","2025-02",31,33,10312.4,8937.04,19249.44
 "Motor","2025-01","2025-02",43,23,-55861.93,-22220.78,-78082.71
 "Property","2025-01","2025-02",26,44,156310.52,19545.39,175855.91

@@ -1,4 +1,4 @@
-"claim_month","line_of_business","claim_count","paid_eur","case_reserve_eur","incurred_eur","avg_incurred_eur"
+"claim_month","line_of_business","monthly_business_line_claim_count","monthly_amount_paid_eur","monthly_estimated_remaining_payment_eur","monthly_total_incurred_cost_eur","monthly_average_incurred_cost_per_claim_eur"
 "2025-01","Liability",31,62672.97,97169.21,159842.18,5156.2
 "2025-01","Motor",43,65612.07,54491.09,120103.16,2793.1
 "2025-01","Property",26,138370.18,87411.68,225781.86,8683.92

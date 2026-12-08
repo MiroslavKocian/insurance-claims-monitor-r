@@ -1,4 +1,4 @@
-"claim_id","claim_date","line_of_business","paid_eur","case_reserve_eur"
+"claim_id","claim_date","line_of_business","amount_paid_eur","estimated_remaining_payment_eur"
 1,2025-01-17,"Property",0,5906.26
 2,2025-01-05,"Property",8499.07,0
 3,2025-01-01,"Motor",1554.7,518.24
