@@ -42,6 +42,47 @@ Each row in `claims_demo.csv` represents one claim. All amounts are in euros.
 
 For example, claim 3 has **€1,554.70 paid** and **€518.24 reserved**, for a total incurred cost of **€2,072.94**.
 
+## Columns created by the analysis
+
+### Claim-level working table
+
+The monitor adds these fields to the claim table in memory. In the monthly report, it groups by `claim_month` and sums `claim_count` and `incurred_eur` within each group.
+
+| Column | Meaning |
+| --- | --- |
+| `incurred_eur` | Total incurred cost for one claim. Add `paid_eur` and `case_reserve_eur`. |
+| `claim_month` | The year and month of the claim date, formatted as `YYYY-MM`. For example, `2025-01-17` becomes `2025-01`. |
+| `claim_count` | Set to 1 on each claim row so summing it gives the number of claims in a group. |
+
+### Monthly claims summary CSV
+
+Each row describes one month and one business line.
+
+| Column | Meaning |
+| --- | --- |
+| `claim_month` | The month when the claims were dated, in `YYYY-MM` format. |
+| `line_of_business` | The business line covered by this row. |
+| `claim_count` | Number of claims in this month and business line. |
+| `paid_eur` | Sum of amounts already paid on those claims. |
+| `case_reserve_eur` | Sum of estimated amounts still to be paid on those claims. |
+| `incurred_eur` | Total incurred cost for the group. It equals the paid total plus the case reserve total. |
+| `avg_incurred_eur` | Average incurred cost per claim. Divide `incurred_eur` by `claim_count` and round to two decimals. |
+
+### Monthly cost-driver CSV
+
+Each row explains the change for one business line between the two selected months. Positive amounts increase incurred cost and negative amounts reduce it.
+
+| Column | Meaning |
+| --- | --- |
+| `line_of_business` | The business line whose cost change is being explained. |
+| `previous_month` | The earlier month in the comparison. |
+| `current_month` | The following month in the comparison. |
+| `previous_claims` | Number of claims in the earlier month for this business line. |
+| `current_claims` | Number of claims in the following month for this business line. |
+| `count_effect_eur` | Change attributable to a different claim count, valued at the previous month's average cost per claim. |
+| `average_cost_effect_eur` | Change attributable to a different average cost per claim, applied to the current month's claim count. |
+| `total_change_eur` | Current month's incurred cost minus the previous month's incurred cost. The two effects add up to this amount, with possible rounding differences at the cent level. |
+
 ## How the analysis works
 
 1. **Validate the input.** The monitor checks for missing required columns, missing values, duplicate claim IDs, and dates it cannot parse.
