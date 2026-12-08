@@ -27,6 +27,11 @@ source(file.choose(), chdir = TRUE)
 # Run the selected script from its own folder.
 ```
 
+## Sample data
+
+- [Three-claim example](claims.csv) for a quick look at the input format.
+- [Full synthetic dataset](claims_demo.csv) with 1,200 claims across 12 months.
+
 ## Outputs
 
 - [Monthly claims summary](output/monthly_claims_summary.csv)
