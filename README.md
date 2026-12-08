@@ -1,121 +1,116 @@
 # Insurance Claims Portfolio Monitor
 
-A base R project that turns 1,200 synthetic insurance claims into a monthly portfolio report. It tracks what has been paid, what remains in case reserves, and which business lines drive changes in incurred cost.
+A base R project that turns 1,200 synthetic insurance claims into a monthly report. It combines payments (`paid_eur`) and case reserves (`case_reserve_eur`) into incurred cost (`incurred_eur`), then shows how that cost changes by month (`claim_month`) and business line (`line_of_business`).
 
 ## Key finding
 
-**Incurred cost rose by €117,022.64 (+23.1%) between January and February 2025**, from €505,727.20 to €622,749.84. Each month had 100 claims, but the mix shifted toward Property. Changes in claim counts across business lines accounted for **€110,760.99 (94.6%)** of the net increase. Changes in average cost per claim accounted for the other **€6,261.65**.
+**Portfolio `incurred_eur` rose by €117,022.64 (+23.1%) between `2025-01` and `2025-02`**, from €505,727.20 to €622,749.84. The total `claim_count` was 100 in each month, but Property's count rose from 26 to 44 while Motor's fell from 43 to 23. Across all business lines, `count_effect_eur` contributed **€110,760.99 (94.6%)** of the increase, and `average_cost_effect_eur` contributed **€6,261.65**.
 
-| Business line | January claims | February claims | Count effect | Average-cost effect | Total change |
+In the table below, `previous_month` is `2025-01` and `current_month` is `2025-02`. Amounts are in euros.
+
+| `line_of_business` | `previous_claims` | `current_claims` | `count_effect_eur` | `average_cost_effect_eur` | `total_change_eur` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Liability | 31 | 33 | +€10,312.40 | +€8,937.04 | +€19,249.44 |
-| Motor | 43 | 23 | −€55,861.93 | −€22,220.78 | −€78,082.71 |
-| Property | 26 | 44 | +€156,310.52 | +€19,545.39 | +€175,855.91 |
+| Liability | 31 | 33 | +10,312.40 | +8,937.04 | +19,249.44 |
+| Motor | 43 | 23 | −55,861.93 | −22,220.78 | −78,082.71 |
+| Property | 26 | 44 | +156,310.52 | +19,545.39 | +175,855.91 |
 
 ![Stacked bar chart of monthly incurred claims cost by business line](output/monthly_incurred_cost.png)
 
-Each bar represents the total incurred cost for claims dated that month, in thousands of euros. The colored segments show how much each business line contributes.
+Each bar represents a `claim_month`. Its height is the month's total `incurred_eur` in thousands of euros, and each color represents a `line_of_business`.
 
 ## How the project runs
 
-1. **Generate the input.** `generate_claims.R` creates 100 claims per month for 2025. It assigns a date and business line to each claim, splits its cost between payments and case reserves, and writes `claims_demo.csv`. A fixed random seed makes the sample reproducible.
-2. **Load and check the CSV.** `claims_monitor.R` checks that the required columns are present, that required values are populated, and that each claim ID appears once.
-3. **Calculate cost per claim.** The monitor adds payments and case reserves to get `incurred_eur`. It previews claims with a positive reserve and prints the total incurred cost by business line.
-4. **Build the monthly report and chart.** The monitor reads each claim date, stops if a date cannot be parsed, and groups the claims by month and business line. It counts claims, sums costs, and calculates the average incurred cost per claim. It writes `monthly_claims_summary.csv` and draws `monthly_incurred_cost.png` from those totals.
-5. **Explain the largest change.** The monitor compares consecutive monthly portfolio totals and selects the pair with the largest absolute change in incurred cost. It splits each business line's contribution into two effects and saves them in `monthly_cost_drivers.csv`.
+1. **Generate the input.** `generate_claims.R` assigns a unique `claim_id`, a `claim_date`, and a `line_of_business` to each claim. It simulates `incurred_eur` using a starting cost for that business line, then uses a simulated `paid_fraction` to calculate `paid_eur`. The remainder is `case_reserve_eur`. The script writes the five input columns to `claims_demo.csv` using a fixed random seed.
+2. **Load and check the CSV.** `claims_monitor.R` reads `claims_demo.csv` and checks for missing columns or values in `claim_id`, `claim_date`, `line_of_business`, `paid_eur`, and `case_reserve_eur`. It also checks for duplicate `claim_id` values.
+3. **Calculate cost per claim.** The monitor calculates `incurred_eur` as `paid_eur + case_reserve_eur`. It previews claims where `case_reserve_eur > 0` and prints total `incurred_eur` by `line_of_business`.
+4. **Build the monthly summary and chart.** The monitor checks that `claim_date` can be parsed and converts it to `claim_month`. Within each `claim_month` and `line_of_business`, it counts `claim_count`, sums `paid_eur`, `case_reserve_eur`, and `incurred_eur`, and calculates `avg_incurred_eur`. It writes `monthly_claims_summary.csv` and plots `incurred_eur` by `claim_month` and `line_of_business` in `monthly_incurred_cost.png`.
+5. **Explain the largest change.** The monitor sums `incurred_eur` across business lines for each `claim_month` and selects the two consecutive months with the largest absolute difference. It records those months as `previous_month` and `current_month`. For each `line_of_business` it exports `previous_claims`, `current_claims`, `count_effect_eur`, `average_cost_effect_eur`, and `total_change_eur` to `monthly_cost_drivers.csv`.
 
-| Effect | Calculation |
-| --- | --- |
-| Claim count | Change in claim count × previous month's average incurred cost |
-| Average cost per claim | Current month's claim count × change in average incurred cost |
-
-For example, going from 10 claims at €100 each to 12 at €110 raises total cost by €320. The two additional claims explain €200 at the old rate, and the €10 increase across 12 claims explains the remaining €120.
-
-The dataset is synthetic. The generator fixes the portfolio's total claim count at 100 per month, while counts by business line can vary.
+The dataset is synthetic. The generator produces a portfolio `claim_count` of 100 per `claim_month`, with a variable count by `line_of_business`.
 
 ## Repository files
 
 | File | Purpose |
 | --- | --- |
-| [`generate_claims.R`](generate_claims.R) | Generates 100 synthetic claims per month for 2025 using a fixed random seed. Business lines have different starting costs, and each claim gets a simulated paid share. |
-| [`claims_monitor.R`](claims_monitor.R) | Loads and checks the demo CSV, previews claims with outstanding reserves, and produces the monthly report, chart, and cost-driver breakdown. |
-| [`claims.csv`](claims.csv) | The original three-claim example. It shows the basic data structure before a claim date was added for monthly reporting. |
-| [`claims_demo.csv`](claims_demo.csv) | The full input used by the monitor. It contains 1,200 claims across Motor, Property, and Liability. |
-| [`output/monthly_claims_summary.csv`](output/monthly_claims_summary.csv) | 36 rows covering 12 months and three business lines. Each row gives the claim count, paid amount, reserve, total incurred cost, and average incurred cost per claim. |
-| [`output/monthly_cost_drivers.csv`](output/monthly_cost_drivers.csv) | One row per business line for the pair of months with the largest absolute change in portfolio cost, with both claim counts and the two cost effects. |
-| [`output/monthly_incurred_cost.png`](output/monthly_incurred_cost.png) | The stacked chart shown above. |
+| [`generate_claims.R`](generate_claims.R) | Builds the synthetic dataset and exports `claims_demo.csv`. |
+| [`claims_monitor.R`](claims_monitor.R) | Validates the input, calculates the metrics, and writes the three report files. |
+| [`claims.csv`](claims.csv) | The three-row example with `claim_id`, `line_of_business`, `paid_eur`, and `case_reserve_eur`. |
+| [`claims_demo.csv`](claims_demo.csv) | The 1,200-row input for the monitor. It includes `claim_date` for monthly reporting. |
+| [`output/monthly_claims_summary.csv`](output/monthly_claims_summary.csv) | 36 report rows, one per `claim_month` and `line_of_business`. |
+| [`output/monthly_cost_drivers.csv`](output/monthly_cost_drivers.csv) | Three rows explaining `total_change_eur`, one per `line_of_business`. |
+| [`output/monthly_incurred_cost.png`](output/monthly_incurred_cost.png) | Stacked chart of `incurred_eur` by `claim_month` and `line_of_business`. |
 
-## Input data
+## Input columns
 
-Each row in `claims_demo.csv` represents one claim. All amounts are in euros.
+Each row in `claims_demo.csv` represents one claim.
 
 | Column | Meaning |
 | --- | --- |
 | `claim_id` | Unique identifier for the claim. |
-| `claim_date` | Claim date in `YYYY-MM-DD` format. This determines the reporting month. |
-| `line_of_business` | Motor, Property, or Liability. |
-| `paid_eur` | Amount already paid on the claim. |
-| `case_reserve_eur` | Estimated amount still to be paid on the claim. |
-
-For example, claim 3 has **€1,554.70 paid** and **€518.24 reserved**, for a total incurred cost of **€2,072.94**.
+| `claim_date` | Claim date in `YYYY-MM-DD` format. It determines `claim_month`. |
+| `line_of_business` | The claim's business line, either Motor, Property, or Liability. |
+| `paid_eur` | Amount already paid on the claim, in euros. |
+| `case_reserve_eur` | Estimated amount still to be paid on the claim, in euros. |
 
 ## Columns created by the analysis
 
 ### Claim-level working table
 
-The monitor adds these fields to the claim table in memory. In the monthly report, it groups by `claim_month` and sums `claim_count` and `incurred_eur` within each group.
+The monitor adds these fields to `claims`, its working table in R.
 
 | Column | Meaning |
 | --- | --- |
-| `incurred_eur` | Total incurred cost for one claim. Add `paid_eur` and `case_reserve_eur`. |
-| `claim_month` | The year and month of the claim date, formatted as `YYYY-MM`. For example, `2025-01-17` becomes `2025-01`. |
-| `claim_count` | Set to 1 on each claim row so summing it gives the number of claims in a group. |
+| `incurred_eur` | One claim's total cost, calculated as `paid_eur + case_reserve_eur`. For `claim_id = 3`, €1,554.70 paid plus €518.24 reserved gives €2,072.94. |
+| `claim_month` | The year and month of `claim_date`. For example, `2025-01-17` becomes `2025-01`. |
+| `claim_count` | Set to 1 for each claim row. Summing this field counts claims in a group. |
 
 ### Monthly claims summary CSV
 
-Each row describes one month and one business line.
+Each row describes one `claim_month` and `line_of_business`.
 
 | Column | Meaning |
 | --- | --- |
 | `claim_month` | The month when the claims were dated, in `YYYY-MM` format. |
 | `line_of_business` | The business line covered by this row. |
 | `claim_count` | Number of claims in this month and business line. |
-| `paid_eur` | Sum of amounts already paid on those claims. |
-| `case_reserve_eur` | Sum of estimated amounts still to be paid on those claims. |
-| `incurred_eur` | Total incurred cost for the group. It equals the paid total plus the case reserve total. |
-| `avg_incurred_eur` | Average incurred cost per claim. Divide `incurred_eur` by `claim_count` and round to two decimals. |
+| `paid_eur` | Sum of claim-level `paid_eur` for the group. |
+| `case_reserve_eur` | Sum of claim-level `case_reserve_eur` for the group. |
+| `incurred_eur` | Sum of claim-level `incurred_eur`. It equals the group's `paid_eur + case_reserve_eur`. |
+| `avg_incurred_eur` | Average incurred cost per claim, calculated as `incurred_eur / claim_count` and rounded to two decimals. |
 
 ### Monthly cost-driver CSV
 
-Each row explains the change for one business line between the two selected months. Positive amounts increase incurred cost and negative amounts reduce it.
+Each row explains the change for one `line_of_business` between `previous_month` and `current_month`. A positive effect increases `incurred_eur`. A negative effect reduces it.
 
 | Column | Meaning |
 | --- | --- |
 | `line_of_business` | The business line whose cost change is being explained. |
-| `previous_month` | The earlier month in the comparison. |
-| `current_month` | The following month in the comparison. |
-| `previous_claims` | Number of claims in the earlier month for this business line. |
-| `current_claims` | Number of claims in the following month for this business line. |
-| `count_effect_eur` | Change attributable to a different claim count, valued at the previous month's average cost per claim. |
-| `average_cost_effect_eur` | Change attributable to a different average cost per claim, applied to the current month's claim count. |
-| `total_change_eur` | Current month's incurred cost minus the previous month's incurred cost. The two effects add up to this amount, with possible rounding differences at the cent level. |
+| `previous_month` | The earlier `claim_month` in the comparison. |
+| `current_month` | The later `claim_month` in the comparison. |
+| `previous_claims` | The `claim_count` for this business line in `previous_month`. |
+| `current_claims` | The `claim_count` for this business line in `current_month`. |
+| `count_effect_eur` | Change in `claim_count` at the old rate. Multiply `current_claims − previous_claims` by the previous month's average incurred cost. |
+| `average_cost_effect_eur` | Change in average incurred cost at the new count. Multiply `current_claims` by the difference between the current and previous monthly averages. |
+| `total_change_eur` | `incurred_eur` for `current_month` minus `incurred_eur` for `previous_month`. The two effects add up to this amount, with possible rounding differences at the cent level. |
+
+The breakdown calculates the two monthly averages from `incurred_eur / claim_count` before rounding. For example, if `previous_claims` is 10 at €100 per claim and `current_claims` is 12 at €110 per claim, `count_effect_eur` is €200, `average_cost_effect_eur` is €120, and `total_change_eur` is €320.
 
 ## Run locally
 
 Requires **R**. Both scripts use base R.
 
-The repository already includes `claims_demo.csv`. In the **RGui console**, run the command below and select `claims_monitor.R`. To rebuild the synthetic input first, run the same command with `generate_claims.R`, then run the monitor.
+The repository already includes `claims_demo.csv`. In the **RGui console**, run the command below and select `claims_monitor.R`. To rebuild the input first, run the same command with `generate_claims.R`, then run the monitor.
 
 ```r
 source(file.choose(), chdir = TRUE)
 # Run the selected script from its own folder so relative paths resolve.
 ```
 
-If `Rscript` is on your PATH, you can also run both scripts from the repository folder:
+If `Rscript` is on your PATH, run both scripts from the repository folder:
 
 ```text
 Rscript generate_claims.R
 Rscript claims_monitor.R
 ```
 
-The monitor writes the three report files to `output/`. The included CSV should produce **36 monthly summary rows** covering all **1,200 claims**.
+The monitor writes three report files to `output/`. The included `claims_demo.csv` produces **36 rows** in `monthly_claims_summary.csv`, with a total `claim_count` of **1,200**.
