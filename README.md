@@ -16,6 +16,23 @@ A base R project that turns 1,200 synthetic insurance claims into a monthly port
 
 Each bar represents the total incurred cost for claims dated that month, in thousands of euros. The colored segments show how much each business line contributes.
 
+## How the project runs
+
+1. **Generate the input.** `generate_claims.R` creates 100 claims per month for 2025. It assigns a date and business line to each claim, splits its cost between payments and case reserves, and writes `claims_demo.csv`. A fixed random seed makes the sample reproducible.
+2. **Load and check the CSV.** `claims_monitor.R` checks that the required columns are present, that required values are populated, and that each claim ID appears once.
+3. **Calculate cost per claim.** The monitor adds payments and case reserves to get `incurred_eur`. It previews claims with a positive reserve and prints the total incurred cost by business line.
+4. **Build the monthly report and chart.** The monitor reads each claim date, stops if a date cannot be parsed, and groups the claims by month and business line. It counts claims, sums costs, and calculates the average incurred cost per claim. It writes `monthly_claims_summary.csv` and draws `monthly_incurred_cost.png` from those totals.
+5. **Explain the largest change.** The monitor compares consecutive monthly portfolio totals and selects the pair with the largest absolute change in incurred cost. It splits each business line's contribution into two effects and saves them in `monthly_cost_drivers.csv`.
+
+| Effect | Calculation |
+| --- | --- |
+| Claim count | Change in claim count × previous month's average incurred cost |
+| Average cost per claim | Current month's claim count × change in average incurred cost |
+
+For example, going from 10 claims at €100 each to 12 at €110 raises total cost by €320. The two additional claims explain €200 at the old rate, and the €10 increase across 12 claims explains the remaining €120.
+
+The dataset is synthetic. The generator fixes the portfolio's total claim count at 100 per month, while counts by business line can vary.
+
 ## Repository files
 
 | File | Purpose |
@@ -82,21 +99,6 @@ Each row explains the change for one business line between the two selected mont
 | `count_effect_eur` | Change attributable to a different claim count, valued at the previous month's average cost per claim. |
 | `average_cost_effect_eur` | Change attributable to a different average cost per claim, applied to the current month's claim count. |
 | `total_change_eur` | Current month's incurred cost minus the previous month's incurred cost. The two effects add up to this amount, with possible rounding differences at the cent level. |
-
-## How the analysis works
-
-1. **Validate the input.** The monitor checks for missing required columns, missing values, duplicate claim IDs, and dates it cannot parse.
-2. **Calculate the monthly metrics.** Incurred cost equals paid amount plus case reserve. The monitor groups claims by calendar month and business line, counts them, and sums the amounts. Average incurred cost is the group total divided by its claim count.
-3. **Explain the largest change.** The monitor compares consecutive monthly portfolio totals and selects the largest increase or decrease by absolute value. For each business line, it splits the change into two effects:
-
-| Effect | Calculation |
-| --- | --- |
-| Claim count | Change in claim count × previous month's average incurred cost |
-| Average cost per claim | Current month's claim count × change in average incurred cost |
-
-For example, going from 10 claims at €100 each to 12 at €110 raises total cost by €320. The two additional claims explain €200 at the old rate, and the €10 increase across 12 claims explains the remaining €120.
-
-The dataset is synthetic. The results describe this simulation, whose generator fixes the total claim count at 100 per month.
 
 ## Run locally
 
